@@ -84,7 +84,7 @@ render();
 <script>
 /* ODEZDA live API bridge. Backend is the source of truth; browser storage is not used for persistence. */
 (function(){
- const API='https://script.google.com/macros/s/AKfycbzoWnoDpYmeqXVLnRG2kpnpOA-m-XPaNnDofpX1axlF3bOSZKYkrCixgnhpglr3xVH9ug/exec';
+ const API='https://script.google.com/macros/s/AKfycbz79Xqw45BX7CeGfV4abmCZnca7FkqDDnimc-IjIsjjhlfch5zlJ-_LwxrTRulbamJfyQ/exec';
  let session=sessionStorage.getItem('odezda_session')||'';
  async function api(payload){
    const response=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({},payload,{token:session}))});
