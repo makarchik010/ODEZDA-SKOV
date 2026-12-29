@@ -247,6 +247,47 @@ function handleTelegramUpdate_(u) {
   }
   return {ok:true};
 }
+
+/**
+ * Telegram polling fallback.
+ * Apps Script ContentService responds with a 302 redirect, which Telegram
+ * rejects for webhooks. Polling avoids the webhook redirect limitation.
+ * Run setupTelegramPolling() once from the Apps Script editor.
+ */
+function setupTelegramPolling() {
+  // Remove webhook and discard stale queued updates from the failed webhook.
+  telegram_('deleteWebhook', {drop_pending_updates: 'true'});
+  PropertiesService.getScriptProperties().deleteProperty('TG_UPDATE_OFFSET');
+
+  // Ensure there is exactly one polling trigger.
+  ScriptApp.getProjectTriggers().forEach(function(t) {
+    if (t.getHandlerFunction() === 'pollTelegramUpdates') {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+  ScriptApp.newTrigger('pollTelegramUpdates').timeBased().everyMinutes(1).create();
+
+  // First check immediately; subsequent checks run once per minute.
+  pollTelegramUpdates();
+  Logger.log('Telegram polling enabled. Updates are checked every minute.');
+}
+
+function pollTelegramUpdates() {
+  const props = PropertiesService.getScriptProperties();
+  const offset = Number(props.getProperty('TG_UPDATE_OFFSET') || 0);
+  const updates = telegram_('getUpdates', {
+    offset: String(offset),
+    timeout: '0',
+    allowed_updates: JSON.stringify(['message'])
+  });
+
+  (updates || []).forEach(function(update) {
+    // Advance only after successful processing so a failed update can retry.
+    handleTelegramUpdate_(update);
+    props.setProperty('TG_UPDATE_OFFSET', String(update.update_id + 1));
+  });
+}
+
 function testGemini() {
   const key=PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('Нет GEMINI_API_KEY');
