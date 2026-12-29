@@ -22,6 +22,15 @@
 </main></div></div>
 <div class="modalback" id="modal"><div class="modal"><div class="modalhead"><h2>Новая вещь</h2><button class="x" id="closeModal">×</button></div><form id="itemForm"><div class="field"><label>Название</label><input name="name" required placeholder="Например, Белая футболка"></div><div class="twocol"><div class="field"><label>Бренд</label><input name="brand" placeholder="Nike, Zara..."></div><div class="field"><label>Категория</label><select name="category"><option>Верх</option><option>Низ</option><option>Обувь</option><option>Аксессуары</option></select></div></div><div class="twocol"><div class="field"><label>Цвет</label><input name="color" placeholder="Чёрный"></div><div class="field"><label>Размер</label><input name="size" placeholder="M / 42"></div></div><div class="field"><label>Ссылка на фото (пока демо)</label><input name="image" placeholder="https://..."></div><div class="modal-actions"><button type="button" class="secondary" id="cancelModal">Отмена</button><button class="primary" type="submit">Добавить в гардероб</button></div></form></div></div>
 <aside class="detail" id="detail"><div style="display:flex;justify-content:space-between;align-items:center"><span class="eyebrow">КАРТОЧКА ВЕЩИ</span><button class="x" id="closeDetail">×</button></div><div class="detail-photo"><img id="dimg"></div><div class="eyebrow" id="dcat"></div><h2 id="dname"></h2><p id="dbrand"></p><div class="dstats"><div class="dstat"><b id="dwear">0</b><small>Всего носок</small></div><div class="dstat"><b id="dsince">0</b><small>После стирки</small></div><div class="dstat"><b id="dwash">0</b><small>Стирок</small></div></div><div class="actions"><button id="woreBtn">✓ Отметить «Носил»</button><button id="washedBtn">↻ Отметить стирку</button></div><div class="washflag"><span id="flagText">Состояние: в порядке</span><button id="flagBtn">Нужна стирка</button></div><div class="field" style="margin-top:22px"><label>Детали</label><div id="dmeta" style="font-size:12px;color:#888;line-height:1.8"></div></div></aside><div class="toast" id="toast"></div>
+<div id="authGate" style="position:fixed;inset:0;background:#f6f5f1;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px">
+ <form id="authForm" style="width:min(390px,100%);background:#fff;border:1px solid #e9e7e0;border-radius:16px;padding:28px;box-shadow:0 20px 60px #0001">
+  <div style="font:800 21px Manrope;letter-spacing:2px;margin-bottom:8px">ODEZDA <span style="font-weight:400;color:#999">/ SKOV</span></div>
+  <p style="color:#888;font-size:13px;margin:0 0 22px">Войди в личный гардероб</p>
+  <input id="sitePassword" type="password" autocomplete="current-password" placeholder="Пароль" required style="width:100%;padding:13px;border:1px solid #e9e7e0;border-radius:8px;margin-bottom:12px">
+  <button type="submit" style="width:100%;padding:13px;background:#29372f;color:white;border:0;border-radius:8px">Войти</button>
+  <p id="authError" style="font-size:12px;color:#a34b43;min-height:16px"></p>
+ </form>
+</div>
 <script>
 const photos={
 tee:'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=800&q=85',
@@ -71,4 +80,58 @@ $('#flagBtn').onclick=()=>{selected.dirty=!selected.dirty;updateDetail();toast(s
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x===b));let stats=b.dataset.view==='stats';$('#closetview').classList.toggle('hide',stats);$('#statsview').classList.toggle('show',stats);if(stats)renderStats()});
 function renderStats(){let total=items.length,wear=items.reduce((a,x)=>a+x.wear,0),dirty=items.filter(x=>x.dirty).length;$('#statsCards').innerHTML='<div class="stat"><small>Всего вещей</small><strong>'+total+'</strong><em>в коллекции</em></div><div class="stat"><small>Всего носок</small><strong>'+wear+'</strong><em>за всё время</em></div><div class="stat"><small>Среднее носок</small><strong>'+Math.round(wear/(total||1))+'</strong><em>на одну вещь</em></div><div class="stat"><small>Нужна стирка</small><strong>'+dirty+'</strong><em>отмечено вручную</em></div>';let cats=['Верх','Низ','Обувь','Аксессуары'];$('#categoryBars').innerHTML=cats.map(c=>{let n=items.filter(x=>x.category===c).length;return '<div class="barrow"><span style="width:85px">'+c+'</span><div class="bar"><i style="width:'+(n/(total||1)*100)+'%"></i></div><b>'+n+'</b></div>'}).join('');$('#conditionBars').innerHTML='<div class="barrow"><span style="width:85px">В порядке</span><div class="bar"><i style="width:'+((total-dirty)/(total||1)*100)+'%"></i></div><b>'+(total-dirty)+'</b></div><div class="barrow"><span style="width:85px">Нужна стирка</span><div class="bar"><i style="width:'+(dirty/(total||1)*100)+'%"></i></div><b>'+dirty+'</b></div>'}
 render();
+</script>
+<script>
+/* ODEZDA live API bridge. Backend is the source of truth; browser storage is not used for persistence. */
+(function(){
+ const API='https://script.google.com/macros/s/AKfycbzoWnoDpYmeqXVLnRG2kpnpOA-m-XPaNnDofpX1axlF3bOSZKYkrCixgnhpglr3xVH9ug/exec';
+ let session=sessionStorage.getItem('odezda_session')||'';
+ async function api(payload){
+   const response=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({},payload,{token:session}))});
+   const data=await response.json();
+   if(!data.ok) throw new Error(data.error||'Ошибка API');
+   return data;
+ }
+ async function load(){
+   const response=await fetch(API+'?action=list&token='+encodeURIComponent(session));
+   const data=await response.json();
+   if(!data.ok) throw new Error(data.error||'Не удалось загрузить гардероб');
+   items=data.items.map(x=>Object.assign({fav:false},x));
+   render();
+ }
+ $('#authForm').onsubmit=async function(e){
+   e.preventDefault(); const btn=this.querySelector('button');btn.disabled=true;btn.textContent='Входим…';$('#authError').textContent='';
+   try{
+     const r=await fetch(API+'?action=login&password='+encodeURIComponent($('#sitePassword').value));
+     const d=await r.json(); if(!d.ok) throw new Error(d.error||'Ошибка входа');
+     session=d.token;sessionStorage.setItem('odezda_session',session);
+     await load();$('#authGate').style.display='none';
+   }catch(err){$('#authError').textContent=err.message;}
+   finally{btn.disabled=false;btn.textContent='Войти';}
+ };
+ if(session){load().then(()=>$('#authGate').style.display='none').catch(()=>{session='';sessionStorage.removeItem('odezda_session');});}
+ // Replace demo-only create action with a server write.
+ $('#itemForm').onsubmit=async function(e){
+   e.preventDefault(); const d=Object.fromEntries(new FormData(e.target));
+   try{
+     await api({action:'save',name:d.name,brand:d.brand,category:d.category,color:d.color,size:d.size,image:d.image||''});
+     e.target.reset();modal(false);await load();toast('Вещь сохранена в общей базе');
+   }catch(err){toast(err.message);}
+ };
+ $('#woreBtn').onclick=async()=>{try{await api({action:'wear',id:selected.id});await load();openDetail(String(selected.id));toast('Носка отмечена');}catch(e){toast(e.message)}};
+ $('#washedBtn').onclick=async()=>{try{await api({action:'wash',id:selected.id});await load();openDetail(String(selected.id));toast('Стирка отмечена');}catch(e){toast(e.message)}};
+ $('#flagBtn').onclick=async()=>{try{await api({action:'toggleWash',id:selected.id});await load();openDetail(String(selected.id));toast('Состояние обновлено');}catch(e){toast(e.message)}};
+ const edit=document.createElement('button');edit.className='secondary';edit.textContent='Редактировать';edit.style.marginTop='12px';edit.style.width='100%';
+ const del=document.createElement('button');del.className='secondary';del.textContent='Удалить вещь';del.style.marginTop='8px';del.style.width='100%';del.style.color='#a34b43';
+ $('#detail').append(edit,del);
+ edit.onclick=async()=>{
+   const name=prompt('Название',selected.name);if(name===null)return;
+   const brand=prompt('Бренд',selected.brand||'');if(brand===null)return;
+   const color=prompt('Цвет',selected.color||'');if(color===null)return;
+   const size=prompt('Размер',selected.size||'');if(size===null)return;
+   try{await api({action:'update',id:selected.id,name,brand,color,size});await load();selected=items.find(x=>String(x.id)===String(selected.id));openDetail(selected.id);toast('Изменения сохранены');}catch(e){toast(e.message)}
+ };
+ del.onclick=async()=>{if(!confirm('Удалить эту вещь из гардероба?'))return;try{await api({action:'delete',id:selected.id});$('#detail').classList.remove('open');await load();toast('Вещь удалена');}catch(e){toast(e.message)}};
+ // Favorite is a local-only visual preference, intentionally not stored in the shared sheet.
+})();
 </script></body></html>
