@@ -213,14 +213,28 @@ function handleTelegramUpdate_(u) {
     const list=getItems_(); telegram_('sendMessage',{chat_id:chat,text:'Вещей: '+list.length+'\\nНосок: '+list.reduce((a,x)=>a+x.wear,0)+'\\nНужна стирка: '+list.filter(x=>x.dirty).length});
   } else if (text.startsWith('/delete ')) {
     const id=text.slice(8).trim(); try { deleteItem_(id); telegram_('sendMessage',{chat_id:chat,text:'Вещь удалена.'}); } catch(err) { telegram_('sendMessage',{chat_id:chat,text:err.message}); }
+  } else if (text.startsWith('/edit ')) {
+    const id=text.slice(6).trim();
+    if (!findRow_(sheet_(),id)) telegram_('sendMessage',{chat_id:chat,text:'Не нашёл вещь с таким ID.'});
+    else { props.setProperty('TG_EDIT_'+chat,id); telegram_('sendMessage',{chat_id:chat,text:'Отправь данные одной строкой:\n/set Название | Бренд | Категория | Цвет | Размер'}); }
+  } else if (text.startsWith('/set ')) {
+    const id=props.getProperty('TG_EDIT_'+chat);
+    if (!id) telegram_('sendMessage',{chat_id:chat,text:'Сначала выполни /edit ID.'});
+    else {
+      const p=text.slice(5).split('|').map(x=>x.trim());
+      if (p.length!==5 || !p[0]) telegram_('sendMessage',{chat_id:chat,text:'Формат: /set Название | Бренд | Категория | Цвет | Размер'});
+      else { updateItem_({id:id,name:p[0],brand:p[1],category:p[2],color:p[3],size:p[4]}); props.deleteProperty('TG_EDIT_'+chat); telegram_('sendMessage',{chat_id:chat,text:'Изменения сохранены.'}); }
+    }
   } else if (msg.photo && msg.photo.length) {
     const photo=msg.photo[msg.photo.length-1];
     const f=telegram_('getFile',{file_id:photo.file_id});
     const token=props.getProperty('TELEGRAM_BOT_TOKEN');
     const blob=UrlFetchApp.fetch('https://api.telegram.org/file/bot'+token+'/'+f.file_path).getBlob();
     const b64=Utilities.base64Encode(blob.getBytes());
-    const guess=analyzeImage_({imageBase64:b64,mimeType:blob.getContentType()||'image/jpeg'});
-    props.setProperty('TG_PENDING_'+chat,JSON.stringify({imageBase64:b64,mimeType:blob.getContentType()||'image/jpeg',name:guess.name||'Новая вещь',brand:guess.brand||'',category:guess.category||'Верх',color:guess.color||'',size:guess.size||''}));
+    const mime=blob.getContentType()||'image/jpeg';
+    const imageUrl=saveImage_(b64,'telegram-'+Date.now()+'.jpg',mime);
+    const guess=analyzeImage_({imageBase64:b64,mimeType:mime});
+    props.setProperty('TG_PENDING_'+chat,JSON.stringify({image:imageUrl,name:guess.name||'Новая вещь',brand:guess.brand||'',category:guess.category||'Верх',color:guess.color||'',size:guess.size||''}));
     telegram_('sendMessage',{chat_id:chat,text:'Распознал вещь:\\nНазвание: '+(guess.name||'Неизвестно')+'\\nБренд: '+(guess.brand||'не определён')+'\\nКатегория: '+(guess.category||'Верх')+'\\nЦвет: '+(guess.color||'не определён')+'\\n\\nОтправь /save чтобы добавить или /cancel чтобы отменить.'});
   } else if (text === '/save') {
     const pending=props.getProperty('TG_PENDING_'+chat);
