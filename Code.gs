@@ -63,6 +63,14 @@ function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (body.update_id !== undefined) return output_(handleTelegramUpdate_(body));
+    if (body.action === 'login') {
+      const expected = PropertiesService.getScriptProperties().getProperty('SITE_PASSWORD');
+      if (!expected) return output_({ok:false,error:'SITE_PASSWORD is not configured'});
+      if (!body.password || body.password !== expected) return output_({ok:false,error:'Неверный пароль'});
+      const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g,'');
+      CacheService.getScriptCache().put('session:' + token,'owner',21600);
+      return output_({ok:true,token:token});
+    }
     const auth = authorize_(body.token);
     if (!auth.ok) return output_(auth);
     const action = body.action;
