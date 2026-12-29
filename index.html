@@ -102,7 +102,7 @@ render();
  $('#authForm').onsubmit=async function(e){
    e.preventDefault(); const btn=this.querySelector('button');btn.disabled=true;btn.textContent='Входим…';$('#authError').textContent='';
    try{
-     const r=await fetch(API+'?action=login&password='+encodeURIComponent($('#sitePassword').value));
+     const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'login',password:$('#sitePassword').value})});
      const d=await r.json(); if(!d.ok) throw new Error(d.error||'Ошибка входа');
      session=d.token;sessionStorage.setItem('odezda_session',session);
      await load();$('#authGate').style.display='none';
